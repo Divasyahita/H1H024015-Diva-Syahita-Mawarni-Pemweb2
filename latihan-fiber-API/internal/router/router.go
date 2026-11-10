@@ -1,9 +1,10 @@
 package router
 
 import (
-	"github.com/gofiber/fiber/v3"
 	"latihan-fiber-api/internal/handler"
 	"latihan-fiber-api/internal/middleware"
+
+	"github.com/gofiber/fiber/v3"
 )
 
 func Daftarkan(app *fiber.App) {
@@ -16,21 +17,49 @@ func Daftarkan(app *fiber.App) {
 		})
 	})
 
-	// Endpoint Mahasiswa
-	mahasiswa := app.Group("/api/mahasiswa")
-	mahasiswa.Use(middleware.KunciApi())
+	// Endpoint autentikasi (publik)
+	auth := app.Group("/api/auth")
+
+	auth.Post("/registrasi", handler.Registrasi)
+	auth.Post("/login", handler.Login)
+
+	// Grup endpoint yang membutuhkan token JWT
+	terlindungi := app.Group("/api", middleware.Autentikasi())
+
+	// Endpoint profil pengguna
+	terlindungi.Get("/auth/profil", handler.Profil)
+
+	// Endpoint mahasiswa (memerlukan JWT)
+	mahasiswa := terlindungi.Group("/mahasiswa")
 
 	mahasiswa.Get("/", handler.DaftarMahasiswa)
 	mahasiswa.Get("/nim/:nim", handler.CariMahasiswaNim)
-	mahasiswa.Post("/", handler.TambahMahasiswa)
 	mahasiswa.Get("/:id", handler.DetailMahasiswa)
-	mahasiswa.Put("/:id", handler.PerbaruiMahasiswa)
-	mahasiswa.Delete("/:id", handler.HapusMahasiswa)
 
-	// Endpoint pemulihan mahasiswa
+	// Tambah dan ubah mahasiswa: admin atau dosen
+	mahasiswa.Post(
+		"/",
+		middleware.HanyaPeran("admin", "dosen"),
+		handler.TambahMahasiswa,
+	)
+
+	mahasiswa.Put(
+		"/:id",
+		middleware.HanyaPeran("admin", "dosen"),
+		handler.PerbaruiMahasiswa,
+	)
+
+	// Hapus mahasiswa: hanya admin
+	mahasiswa.Delete(
+		"/:id",
+		middleware.HanyaPeran("admin"),
+		handler.HapusMahasiswa,
+	)
+
+	// Pemulihan mahasiswa
 	mahasiswa.Post("/:id/pulihkan", handler.PulihkanMahasiswa)
 
-	// Endpoint Mata Kuliah
+	// Endpoint Mata Kuliah (tetap menggunakan API Key)
 	mataKuliah := app.Group("/api/mata-kuliah")
 	mataKuliah.Use(middleware.KunciApi())
 
@@ -40,6 +69,10 @@ func Daftarkan(app *fiber.App) {
 	mataKuliah.Put("/:id", handler.PerbaruiMataKuliah)
 	mataKuliah.Delete("/:id", handler.HapusMataKuliah)
 
-	// Endpoint Program Studi
-	app.Get("/api/program-studi", middleware.KunciApi(), handler.DaftarProgramStudi)
+	// Endpoint Program Studi (tetap menggunakan API Key)
+	app.Get(
+		"/api/program-studi",
+		middleware.KunciApi(),
+		handler.DaftarProgramStudi,
+	)
 }

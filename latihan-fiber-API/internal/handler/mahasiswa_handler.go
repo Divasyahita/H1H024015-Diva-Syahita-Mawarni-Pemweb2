@@ -9,9 +9,9 @@ import (
 
 	"latihan-fiber-api/internal/model"
 	"latihan-fiber-api/internal/repository"
+	"latihan-fiber-api/internal/validasi"
 )
 
-// GET /api/mahasiswa
 func DaftarMahasiswa(c fiber.Ctx) error {
 	halaman := 1
 	perHalaman := 10
@@ -66,7 +66,6 @@ func DaftarMahasiswa(c fiber.Ctx) error {
 	})
 }
 
-// GET /api/mahasiswa/:id
 func DetailMahasiswa(c fiber.Ctx) error {
 	id, err := strconv.ParseUint(c.Params("id"), 10, 32)
 	if err != nil {
@@ -87,7 +86,6 @@ func DetailMahasiswa(c fiber.Ctx) error {
 	})
 }
 
-// POST /api/mahasiswa
 func TambahMahasiswa(c fiber.Ctx) error {
 	var permintaan PermintaanMahasiswa
 
@@ -95,12 +93,14 @@ func TambahMahasiswa(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "Format data tidak valid")
 	}
 
-	if permintaan.ProgramStudiID == 0 ||
-		permintaan.Nim == "" ||
-		permintaan.Nama == "" ||
-		permintaan.Email == "" ||
-		permintaan.Angkatan <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "Data mahasiswa belum lengkap")
+	galat := validasi.Periksa(permintaan)
+
+	if len(galat) > 0 {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+			"sukses": false,
+			"pesan":  "Validasi data gagal",
+			"galat":  galat,
+		})
 	}
 
 	aktif := true

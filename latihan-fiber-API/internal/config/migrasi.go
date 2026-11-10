@@ -11,6 +11,7 @@ func Migrasi() {
 		&model.ProgramStudi{},
 		&model.Mahasiswa{},
 		&model.MataKuliah{},
+		&model.Pengguna{},
 	)
 
 	if err != nil {
