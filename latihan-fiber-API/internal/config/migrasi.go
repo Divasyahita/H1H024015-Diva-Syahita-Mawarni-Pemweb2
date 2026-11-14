@@ -1,3 +1,4 @@
+
 package config
 
 import (
@@ -12,6 +13,7 @@ func Migrasi() {
 		&model.Mahasiswa{},
 		&model.MataKuliah{},
 		&model.Pengguna{},
+		&model.TokenBlacklist{},
 	)
 
 	if err != nil {

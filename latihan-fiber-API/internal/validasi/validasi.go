@@ -1,12 +1,36 @@
+
 package validasi
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
 var pemeriksa = validator.New()
+
+func init() {
+	err := pemeriksa.RegisterValidation("nim_unsoed", func(fl validator.FieldLevel) bool {
+		nim := fl.Field().String()
+
+		if len(nim) != 9 || !strings.HasPrefix(nim, "H1H") {
+			return false
+		}
+
+		for _, karakter := range nim[3:] {
+			if karakter < '0' || karakter > '9' {
+				return false
+			}
+		}
+
+		return true
+	})
+
+	if err != nil {
+		panic(err)
+	}
+}
 
 type PesanGalat struct {
 	Field string `json:"field"`
@@ -46,6 +70,8 @@ func susunPesan(err validator.FieldError) string {
 		return fmt.Sprintf("Nilai minimal %s", err.Param())
 	case "lte":
 		return fmt.Sprintf("Nilai maksimal %s", err.Param())
+	case "nim_unsoed":
+		return "NIM harus diawali H1H dan diikuti 6 angka"
 	default:
 		return "Format tidak valid"
 	}

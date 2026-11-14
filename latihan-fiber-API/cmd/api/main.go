@@ -1,3 +1,4 @@
+
 package main
 
 import (
@@ -15,13 +16,10 @@ import (
 )
 
 func main() {
-
 	konf := config.Muat()
 
 	config.HubungkanBasisData(konf)
-
 	config.Migrasi()
-
 	config.DataAwal()
 
 	app := fiber.New(fiber.Config{
@@ -29,11 +27,10 @@ func main() {
 		ErrorHandler: penanganGalat,
 	})
 
-	app.Use(requestid.New()) // Memberikan ID unik untuk request
-	app.Use(logger.New())    // Mencatat aktivitas request
-	app.Use(recoverer.New()) // Menangani panic agar server tidak berhenti
+	app.Use(requestid.New())
+	app.Use(logger.New())
+	app.Use(recoverer.New())
 
-	// Memasang middleware buatan sendiri
 	app.Use(middleware.WaktuProses())
 
 	router.Daftarkan(app)
@@ -46,25 +43,23 @@ func main() {
 	})
 
 	log.Fatal(app.Listen(":" + konf.Port))
-
 }
 
-// Fungsi untuk menangani error secara terpusat
 func penanganGalat(c fiber.Ctx, err error) error {
-
-	// Nilai default jika terjadi error server
 	kode := fiber.StatusInternalServerError
 	pesan := "Terjadi kesalahan pada server"
 
 	var galatFiber *fiber.Error
 
-	// Memeriksa apakah error berasal dari Fiber
 	if errors.As(err, &galatFiber) {
 		kode = galatFiber.Code
 		pesan = galatFiber.Message
 	}
 
-	// Mengirim respons error dalam format JSON
+	if kode >= 500 {
+		log.Println("Galat internal:", err.Error())
+	}
+
 	return c.Status(kode).JSON(fiber.Map{
 		"sukses": false,
 		"pesan":  pesan,

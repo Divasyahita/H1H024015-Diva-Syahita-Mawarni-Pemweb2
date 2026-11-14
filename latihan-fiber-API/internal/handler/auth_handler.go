@@ -1,9 +1,14 @@
+
 package handler
 
 import (
+	"strconv"
+	"strings"
+
 	"latihan-fiber-api/internal/auth"
 	"latihan-fiber-api/internal/config"
 	"latihan-fiber-api/internal/model"
+	"latihan-fiber-api/internal/repository"
 	"latihan-fiber-api/internal/validasi"
 
 	"github.com/gofiber/fiber/v3"
@@ -136,5 +141,107 @@ func Profil(c fiber.Ctx) error {
 			"email": pengguna.Email,
 			"peran": pengguna.Peran,
 		},
+	})
+}
+
+// Refresh Token
+func SegarkanToken(c fiber.Ctx) error {
+	header := c.Get("Authorization")
+
+	if !strings.HasPrefix(header, "Bearer ") {
+		return fiber.NewError(
+			fiber.StatusUnauthorized,
+			"Token autentikasi diperlukan",
+		)
+	}
+
+	tokenLama := strings.TrimPrefix(header, "Bearer ")
+
+	konf := config.Muat()
+
+	klaim, err := auth.PeriksaToken(tokenLama, konf.JwtSecret)
+	if err != nil {
+		return fiber.NewError(
+			fiber.StatusUnauthorized,
+			"Token tidak valid atau sudah kedaluwarsa",
+		)
+	}
+
+	id, err := strconv.ParseUint(klaim.Subject, 10, 64)
+	if err != nil {
+		return fiber.NewError(
+			fiber.StatusUnauthorized,
+			"Data pengguna pada token tidak valid",
+		)
+	}
+
+	tokenBaru, err := auth.TerbitkanToken(
+		uint(id),
+		klaim.Peran,
+		konf.JwtSecret,
+		konf.JwtTtlMenit,
+	)
+	if err != nil {
+		return fiber.NewError(
+			fiber.StatusInternalServerError,
+			"Gagal membuat token baru",
+		)
+	}
+
+	return c.JSON(fiber.Map{
+		"sukses": true,
+		"pesan":  "Token berhasil diperbarui",
+		"data": fiber.Map{
+			"token":                   tokenBaru,
+			"tipe_token":              "Bearer",
+			"kedaluwarsa_dalam_menit": konf.JwtTtlMenit,
+		},
+	})
+}
+
+// Logout mencabut token JWT pengguna.
+func Logout(c fiber.Ctx) error {
+	header := c.Get("Authorization")
+
+	if !strings.HasPrefix(header, "Bearer ") {
+		return fiber.NewError(
+			fiber.StatusUnauthorized,
+			"Token autentikasi diperlukan",
+		)
+	}
+
+	tokenString := strings.TrimPrefix(header, "Bearer ")
+
+	konf := config.Muat()
+
+	klaim, err := auth.PeriksaToken(tokenString, konf.JwtSecret)
+	if err != nil {
+		return fiber.NewError(
+			fiber.StatusUnauthorized,
+			"Token tidak valid atau sudah kedaluwarsa",
+		)
+	}
+
+	if klaim.ExpiresAt == nil {
+		return fiber.NewError(
+			fiber.StatusUnauthorized,
+			"Waktu kedaluwarsa token tidak ditemukan",
+		)
+	}
+
+	err = repository.SimpanBlacklist(
+		tokenString,
+		klaim.ExpiresAt.Time,
+	)
+	if err != nil {
+		return fiber.NewError(
+			fiber.StatusInternalServerError,
+			"Gagal melakukan logout",
+		)
+	}
+
+	return c.JSON(fiber.Map{
+		"sukses": true,
+		"pesan":  "Logout berhasil. Token sudah dicabut",
 	})
 }

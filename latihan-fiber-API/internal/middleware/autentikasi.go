@@ -1,3 +1,4 @@
+
 package middleware
 
 import (
@@ -6,6 +7,7 @@ import (
 
 	"latihan-fiber-api/internal/auth"
 	"latihan-fiber-api/internal/config"
+	"latihan-fiber-api/internal/repository"
 
 	"github.com/gofiber/fiber/v3"
 )
@@ -22,6 +24,7 @@ func Autentikasi() fiber.Handler {
 		}
 
 		bagian := strings.SplitN(header, " ", 2)
+
 		if len(bagian) != 2 || bagian[0] != "Bearer" {
 			return fiber.NewError(
 				fiber.StatusUnauthorized,
@@ -29,12 +32,31 @@ func Autentikasi() fiber.Handler {
 			)
 		}
 
+		tokenString := bagian[1]
+
 		konf := config.Muat()
-		klaim, err := auth.PeriksaToken(bagian[1], konf.JwtSecret)
+
+		klaim, err := auth.PeriksaToken(tokenString, konf.JwtSecret)
 		if err != nil {
 			return fiber.NewError(
 				fiber.StatusUnauthorized,
 				"Token tidak valid atau sudah kedaluwarsa",
+			)
+		}
+
+		// Periksa apakah token sudah masuk blacklist.
+		diblokir, err := repository.PeriksaBlacklist(tokenString)
+		if err != nil {
+			return fiber.NewError(
+				fiber.StatusInternalServerError,
+				"Gagal memeriksa status token",
+			)
+		}
+
+		if diblokir {
+			return fiber.NewError(
+				fiber.StatusUnauthorized,
+				"Token sudah dicabut atau logout",
 			)
 		}
 

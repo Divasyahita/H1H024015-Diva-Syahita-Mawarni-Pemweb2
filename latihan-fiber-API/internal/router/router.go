@@ -1,3 +1,4 @@
+
 package router
 
 import (
@@ -22,12 +23,14 @@ func Daftarkan(app *fiber.App) {
 
 	auth.Post("/registrasi", handler.Registrasi)
 	auth.Post("/login", handler.Login)
+	auth.Post("/segarkan", handler.SegarkanToken)
 
 	// Grup endpoint yang membutuhkan token JWT
 	terlindungi := app.Group("/api", middleware.Autentikasi())
 
-	// Endpoint profil pengguna
+	// Endpoint profil dan logout
 	terlindungi.Get("/auth/profil", handler.Profil)
+	terlindungi.Post("/auth/logout", handler.Logout)
 
 	// Endpoint mahasiswa (memerlukan JWT)
 	mahasiswa := terlindungi.Group("/mahasiswa")
