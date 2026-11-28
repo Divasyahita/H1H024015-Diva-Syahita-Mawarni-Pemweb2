@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MahasiswaController;
+use App\Http\Controllers\Api\ProgramStudiController;
 
 // Route Public
 Route::post('/auth/register', [AuthController::class, 'register']);
@@ -17,6 +18,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/auth/logout', [AuthController::class, 'logout']);
     Route::post('/auth/logout-semua', [AuthController::class, 'logoutSemua']);
     Route::put('/auth/password', [AuthController::class, 'ubahPassword']);
+
+    // Program Studi - Read
+    Route::get('/program-studi', [ProgramStudiController::class, 'index']);
 
     // Mahasiswa - Read
     Route::get('/mahasiswa', [MahasiswaController::class, 'index']);

@@ -2,7 +2,9 @@ package handler
 
 import (
 	"errors"
+	"log"
 	"strconv"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 	"gorm.io/gorm"
@@ -12,6 +14,7 @@ import (
 	"latihan-fiber-api/internal/validasi"
 )
 
+// GET /api/mahasiswa
 func DaftarMahasiswa(c fiber.Ctx) error {
 	halaman := 1
 	perHalaman := 10
@@ -66,6 +69,7 @@ func DaftarMahasiswa(c fiber.Ctx) error {
 	})
 }
 
+// GET /api/mahasiswa/:id
 func DetailMahasiswa(c fiber.Ctx) error {
 	id, err := strconv.ParseUint(c.Params("id"), 10, 32)
 	if err != nil {
@@ -86,6 +90,62 @@ func DetailMahasiswa(c fiber.Ctx) error {
 	})
 }
 
+// Mengubah hasil validasi menjadi format errors yang dibaca React.
+func kirimGalatValidasi(c fiber.Ctx, galat []validasi.PesanGalat) error {
+	errorsValidasi := make(map[string][]string)
+
+	for _, item := range galat {
+		field := item.Field
+
+		switch field {
+		case "ProgramStudiID":
+			field = "program_studi_id"
+		case "Nim":
+			field = "nim"
+		case "Nama":
+			field = "nama"
+		case "Email":
+			field = "email"
+		case "Angkatan":
+			field = "angkatan"
+		case "Ipk":
+			field = "ipk"
+		}
+
+		errorsValidasi[field] = append(
+			errorsValidasi[field],
+			item.Pesan,
+		)
+	}
+
+	return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+		"sukses": false,
+		"pesan":  "Validasi data gagal",
+		"errors": errorsValidasi,
+	})
+}
+
+// Memeriksa duplikat NIM dan email.
+func periksaDuplikatMahasiswa(nim, email string) (map[string][]string, error) {
+	nimAda, emailAda, err := repository.PeriksaDuplikat(nim, email)
+	if err != nil {
+		return nil, err
+	}
+
+	errorsValidasi := make(map[string][]string)
+
+	if nimAda {
+		errorsValidasi["nim"] = []string{"NIM sudah digunakan"}
+	}
+
+	if emailAda {
+		errorsValidasi["email"] = []string{"Email sudah digunakan"}
+	}
+
+	return errorsValidasi, nil
+}
+
+// POST /api/mahasiswa
 func TambahMahasiswa(c fiber.Ctx) error {
 	var permintaan PermintaanMahasiswa
 
@@ -93,13 +153,29 @@ func TambahMahasiswa(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "Format data tidak valid")
 	}
 
+	// Validasi format dan isi data.
 	galat := validasi.Periksa(permintaan)
-
 	if len(galat) > 0 {
+		return kirimGalatValidasi(c, galat)
+	}
+
+	// Periksa NIM dan email sebelum menyimpan.
+	errorsValidasi, err := periksaDuplikatMahasiswa(
+		permintaan.Nim,
+		permintaan.Email,
+	)
+	if err != nil {
+		return fiber.NewError(
+			fiber.StatusInternalServerError,
+			"Gagal memeriksa data mahasiswa",
+		)
+	}
+
+	if len(errorsValidasi) > 0 {
 		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
 			"sukses": false,
 			"pesan":  "Validasi data gagal",
-			"galat":  galat,
+			"errors": errorsValidasi,
 		})
 	}
 
@@ -119,7 +195,35 @@ func TambahMahasiswa(c fiber.Ctx) error {
 	}
 
 	if err := repository.Simpan(&mahasiswa); err != nil {
-		return fiber.NewError(fiber.StatusInternalServerError, "Gagal menyimpan data mahasiswa")
+		log.Printf("ERROR SIMPAN MAHASISWA: %v", err)
+
+		// Menangani konflik unique index dari database.
+		pesanError := strings.ToLower(err.Error())
+		errorsValidasi := make(map[string][]string)
+
+		if strings.Contains(pesanError, "duplicate entry") ||
+			strings.Contains(pesanError, "unique constraint") {
+			if strings.Contains(pesanError, "email") {
+				errorsValidasi["email"] = []string{"Email sudah digunakan"}
+			}
+
+			if strings.Contains(pesanError, "nim") {
+				errorsValidasi["nim"] = []string{"NIM sudah digunakan"}
+			}
+
+			if len(errorsValidasi) > 0 {
+				return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+					"sukses": false,
+					"pesan":  "Validasi data gagal",
+					"errors": errorsValidasi,
+				})
+			}
+		}
+
+		return fiber.NewError(
+			fiber.StatusInternalServerError,
+			"Gagal menyimpan data mahasiswa",
+		)
 	}
 
 	return c.Status(fiber.StatusCreated).JSON(fiber.Map{
@@ -149,12 +253,39 @@ func PerbaruiMahasiswa(c fiber.Ctx) error {
 		return fiber.NewError(fiber.StatusBadRequest, "Format data tidak valid")
 	}
 
-	if permintaan.ProgramStudiID == 0 ||
-		permintaan.Nim == "" ||
-		permintaan.Nama == "" ||
-		permintaan.Email == "" ||
-		permintaan.Angkatan <= 0 {
-		return fiber.NewError(fiber.StatusBadRequest, "Data mahasiswa belum lengkap")
+	galat := validasi.Periksa(permintaan)
+	if len(galat) > 0 {
+		return kirimGalatValidasi(c, galat)
+	}
+
+	// Periksa duplikat, kecuali data milik mahasiswa yang sedang diedit.
+	nimAda, emailAda, err := repository.PeriksaDuplikat(
+		permintaan.Nim,
+		permintaan.Email,
+	)
+	if err != nil {
+		return fiber.NewError(
+			fiber.StatusInternalServerError,
+			"Gagal memeriksa data mahasiswa",
+		)
+	}
+
+	errorsValidasi := make(map[string][]string)
+
+	if nimAda && permintaan.Nim != mahasiswa.Nim {
+		errorsValidasi["nim"] = []string{"NIM sudah digunakan"}
+	}
+
+	if emailAda && permintaan.Email != mahasiswa.Email {
+		errorsValidasi["email"] = []string{"Email sudah digunakan"}
+	}
+
+	if len(errorsValidasi) > 0 {
+		return c.Status(fiber.StatusUnprocessableEntity).JSON(fiber.Map{
+			"sukses": false,
+			"pesan":  "Validasi data gagal",
+			"errors": errorsValidasi,
+		})
 	}
 
 	mahasiswa.ProgramStudiID = permintaan.ProgramStudiID
@@ -169,7 +300,12 @@ func PerbaruiMahasiswa(c fiber.Ctx) error {
 	}
 
 	if err := repository.Perbarui(&mahasiswa); err != nil {
-		return fiber.NewError(fiber.StatusInternalServerError, "Gagal memperbarui data mahasiswa")
+		log.Printf("ERROR PERBARUI MAHASISWA: %v", err)
+
+		return fiber.NewError(
+			fiber.StatusInternalServerError,
+			"Gagal memperbarui data mahasiswa",
+		)
 	}
 
 	return c.JSON(fiber.Map{
@@ -191,6 +327,7 @@ func HapusMahasiswa(c fiber.Ctx) error {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return fiber.NewError(fiber.StatusNotFound, "Mahasiswa tidak ditemukan")
 		}
+
 		return fiber.NewError(fiber.StatusInternalServerError, "Gagal menghapus data mahasiswa")
 	}
 

@@ -1,3 +1,4 @@
+
 package handler
 
 type PermintaanMahasiswa struct {
@@ -8,14 +9,6 @@ type PermintaanMahasiswa struct {
 	Angkatan       int     `json:"angkatan" validate:"required,gte=2000,lte=2100"`
 	Ipk            float64 `json:"ipk" validate:"gte=0,lte=4"`
 	Aktif          *bool   `json:"aktif"`
-}
-
-type ProgramStudiDenganJumlah struct {
-	ID              uint   `json:"id"`
-	Kode            string `json:"kode"`
-	Nama            string `json:"nama"`
-	Jenjang         string `json:"jenjang"`
-	JumlahMahasiswa int64  `json:"jumlah_mahasiswa"`
 }
 
 type PermintaanRegistrasi struct {

@@ -88,6 +88,32 @@ func Simpan(mahasiswa *model.Mahasiswa) error {
 	return config.DB.Create(mahasiswa).Error
 }
 
+// PeriksaDuplikat memeriksa apakah NIM atau email sudah digunakan.
+func PeriksaDuplikat(nim, email string) (bool, bool, error) {
+	var jumlahNim int64
+	var jumlahEmail int64
+
+	err := config.DB.Unscoped().
+		Model(&model.Mahasiswa{}).
+		Where("nim = ?", nim).
+		Count(&jumlahNim).Error
+
+	if err != nil {
+		return false, false, err
+	}
+
+	err = config.DB.Unscoped().
+		Model(&model.Mahasiswa{}).
+		Where("email = ?", email).
+		Count(&jumlahEmail).Error
+
+	if err != nil {
+		return false, false, err
+	}
+
+	return jumlahNim > 0, jumlahEmail > 0, nil
+}
+
 // Perbarui memperbarui data mahasiswa.
 func Perbarui(mahasiswa *model.Mahasiswa) error {
 	return config.DB.Save(mahasiswa).Error
@@ -108,6 +134,7 @@ func Hapus(id uint) error {
 	return nil
 }
 
+// Pulihkan memulihkan data mahasiswa yang sudah dihapus.
 func Pulihkan(id uint) error {
 	var mahasiswa model.Mahasiswa
 

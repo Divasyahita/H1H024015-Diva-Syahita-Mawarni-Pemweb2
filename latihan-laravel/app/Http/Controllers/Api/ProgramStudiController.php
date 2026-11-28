@@ -10,6 +10,21 @@ use Illuminate\Http\Request;
 
 class ProgramStudiController extends Controller
 {
+    // Mengambil semua program studi
+    public function index(): JsonResponse
+    {
+        $data = ProgramStudi::query()
+            ->select('id', 'kode', 'nama', 'jenjang')
+            ->orderBy('nama')
+            ->get();
+
+        return response()->json([
+            'sukses' => true,
+            'data' => $data,
+        ]);
+    }
+
+    // Mengambil mahasiswa berdasarkan program studi
     public function mahasiswa(
         Request $request,
         ProgramStudi $programStudi
